@@ -2,9 +2,15 @@
 
 NetPref is a Mac menu bar app that prefers Ethernet while it meets your minimum download speed. It can test Wi-Fi while Ethernet still carries your traffic, including when both adapters use the same router.
 
-## Run it
+<img src="docs/images/menu.png" width="276" alt="NetPref showing independent Ethernet and Wi-Fi download speeds"> <img src="docs/images/settings.png" width="372" alt="Connection settings with a 10 Mbps minimum download speed">
 
-Building requires macOS 13 or later and a Swift 5.9 or newer toolchain. From this directory, run:
+## Install
+
+[Download NetPref for macOS](https://github.com/TantaWowa/net-pref/releases/latest). Unzip the app, move it to Applications and open it. The universal download runs on Apple silicon and Intel Macs with macOS 13 or later. Click the plug and Wi-Fi icon in the menu bar to open NetPref.
+
+NetPref checks for signed updates automatically. Choose **Check for Updates…** to check immediately, then **Install and Relaunch** when a newer version is available. You can turn scheduled checks off in the same menu.
+
+To build from source, install the Xcode Command Line Tools with Swift 5.9 or newer, then run the following commands in this directory.
 
 ```sh
 make install
@@ -13,7 +19,7 @@ open ~/Applications/NetPref.app
 
 Leave Wi-Fi joined to the network you want to use. Click **NetPref → Minimum Speed** and enter your floor in Mbps. The default is 10 Mbps and automatic switching starts when the app opens. macOS may ask for administrator authorization to change the service order. To run it after signing in, add NetPref to **System Settings → General → Login Items**.
 
-Click **Check Both Now** to see independent download estimates and the source IP of each test. **Ethernet Adapter** lets you pick a specific adapter. Automatic uses the first configured Ethernet service with a network address in the current location. To test both interfaces from Terminal without changing any settings, run `make check`.
+Click **Check Both Now** to see independent download estimates. Hover over a speed to see its source IP. **Ethernet Adapter** lets you pick a specific adapter. Automatic uses the first configured Ethernet service with a network address in the current location. To test both interfaces from Terminal without changing any settings, run `make check`.
 
 ## When it switches
 
@@ -36,5 +42,7 @@ To use your own server, enter an HTTPS URL under **Minimum Speed**. Serve a file
 ## Development
 
 Run `make test` for the switching and service-order tests. `make app` produces a locally signed app bundle under `.build`. Set `BUILD_DIR` to choose a different build directory. NetPref uses AppKit, SystemConfiguration and the macOS copy of libcurl.
+
+See [Publish a Mac release](Packaging/RELEASE.md) for the GitHub Actions build, Apple notarization and Sparkle update feed.
 
 MIT licensed. See [LICENSE](LICENSE).

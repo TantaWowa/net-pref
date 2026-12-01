@@ -16,11 +16,12 @@ private struct Comparison {
     let wireless: Sample?
 }
 
-final class Controller: NSObject, NSApplicationDelegate {
+final class Controller: NSObject, NSApplicationDelegate, SPUStandardUserDriverDelegate {
     private var item: NSStatusItem!
     private let worker = DispatchQueue(label: "NetPref.downloads", qos: .utility)
     private let writer = PreferenceWriter()
     private var updater: SPUStandardUpdaterController!
+    private var offeredVersion: String?
     private var automatic = defaults.object(forKey: "automatic") as? Bool ?? true
     private var timer: Timer?
     private var busy = false
@@ -34,9 +35,11 @@ final class Controller: NSObject, NSApplicationDelegate {
     private var wiredID: String? { defaults.string(forKey: "wiredID") }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "NetPref"
+        item.button?.image = NetPrefMark.menuImage
+        item.button?.setAccessibilityLabel("NetPref")
+        item.button?.imagePosition = .imageOnly
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(woke),
             name: NSWorkspace.didWakeNotification, object: nil)
         if automatic { check(both: true) }
@@ -107,7 +110,7 @@ final class Controller: NSObject, NSApplicationDelegate {
             lastPair = current.pair
             result = current
             timestamp = Date()
-            message = "Preferred service: " + current.pair.preferred.rawValue
+            message = current.pair.preferred.rawValue + " preferred"
             guard automatic else { return }
             let decision = policy.update(preferred: current.pair.preferred, ethernet: current.wired.rate,
                                          wifi: current.wireless?.rate, floor: settings.minimum)
@@ -152,14 +155,10 @@ final class Controller: NSObject, NSApplicationDelegate {
     private func rebuildMenu() {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        _ = row(menu, message)
-        if let result {
-            _ = row(menu, result.pair.ethernet.name + ": " + result.wired.description)
-            _ = row(menu, result.pair.wifi.name + ": " + (result.wireless?.description ?? "Skipped while Ethernet meets minimum"))
-            if let timestamp {
-                _ = row(menu, "Last check " + timestamp.formatted(date: .omitted, time: .standard))
-            }
-        }
+        let header = NSMenuItem()
+        header.view = MenuSummary(message: message, pair: result?.pair, wired: result?.wired,
+                                  wifi: result?.wireless, checked: timestamp)
+        menu.addItem(header)
         menu.addItem(.separator())
         row(menu, "Automatic Switching", #selector(toggle)).state = automatic ? .on : .off
         let check = row(menu, busy ? "Testing connections…" : "Check Both Now", #selector(manualCheck))
@@ -180,7 +179,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         picker.isEnabled = true
         picker.submenu = adapters
         menu.addItem(.separator())
-        _ = row(menu, "Check for Updates…", #selector(checkUpdates(_:)))
+        let updateTitle = offeredVersion.map { "Update to " + $0 + "…" } ?? "Check for Updates…"
+        _ = row(menu, updateTitle, #selector(checkUpdates(_:)))
         row(menu, "Automatically Check for Updates", #selector(toggleUpdates)).state =
             updater.updater.automaticallyChecksForUpdates ? .on : .off
         _ = row(menu, "Quit NetPref", #selector(quitApp))
@@ -207,6 +207,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     @objc private func settings() {
         let current = loadSettings()
         let alert = NSAlert()
+        alert.icon = NSApp.applicationIconImage
         alert.messageText = "Connection settings"
         alert.informativeText = "When Ethernet falls below the minimum, NetPref compares Wi-Fi before switching."
         let speed = NSTextField(string: String(current.minimum))
@@ -236,6 +237,23 @@ final class Controller: NSObject, NSApplicationDelegate {
             check(both: true)
             break
         }
+    }
+
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                   state: SPUUserUpdateState) {
+        offeredVersion = update.displayVersionString
+        item.button?.imagePosition = .imageLeading
+        item.button?.title = "↑"
+        rebuildMenu()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        offeredVersion = nil
+        item.button?.title = ""
+        item.button?.imagePosition = .imageOnly
+        rebuildMenu()
     }
 
     @objc private func checkUpdates(_ sender: Any?) { updater.checkForUpdates(sender) }

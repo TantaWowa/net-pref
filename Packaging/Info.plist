@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleIdentifier</key>
 	<string>org.netpref.NetPref</string>
+	<key>CFBundleIconFile</key>
+	<string>NetPref.icns</string>
 	<key>CFBundleName</key>
 	<string>NetPref</string>
 	<key>CFBundleExecutable</key>

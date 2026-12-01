@@ -23,4 +23,5 @@ jobs:
         with:
           name: netpref-macos
           path: .build/NetPref-ci.zip
+          include-hidden-files: true
           if-no-files-found: error
