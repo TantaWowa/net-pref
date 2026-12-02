@@ -10,6 +10,8 @@ NetPref is a Mac menu bar app that prefers Ethernet while it meets your minimum 
 
 NetPref checks for signed updates automatically. Choose **Check for Updates…** to check immediately, then **Install and Relaunch** when a newer version is available. You can turn scheduled checks off in the same menu.
 
+Locally built ad-hoc apps can measure both links. The privileged helper accepts requests from the Developer ID signed NetPref app. Forks distributing signed builds must set their own team and bundle identifiers in `SwitchProtocol.swift` and the packaging files.
+
 To build from source, install the Xcode Command Line Tools with Swift 5.9 or newer, then run the following commands in this directory.
 
 ```sh
@@ -17,7 +19,7 @@ make install
 open ~/Applications/NetPref.app
 ```
 
-Leave Wi-Fi joined to the network you want to use. Click **NetPref → Minimum Speed** and enter your floor in Mbps. The default is 10 Mbps and automatic switching starts when the app opens. macOS may ask for administrator authorization to change the service order. To run it after signing in, add NetPref to **System Settings → General → Login Items**.
+Leave Wi-Fi joined to the network you want to use. Click **NetPref → Minimum Speed** and enter your floor in Mbps. The default is 10 Mbps and automatic switching uses a helper approved once per Mac. Choose **Set Up Switching Helper…** in the NetPref menu, then allow NetPref under **System Settings → General → Login Items & Extensions** if macOS requests approval. Existing users upgrading from 0.2.0 also need this one-time setup. Until approval, you can still check both connections. The helper handles future switches without opening password dialogs. To run it after signing in, add NetPref to **System Settings → General → Login Items**.
 
 Click **Check Both Now** to see independent download estimates. Hover over a speed to see its source IP. **Ethernet Adapter** lets you pick a specific adapter. Automatic uses the first configured Ethernet service with a network address in the current location. To test both interfaces from Terminal without changing any settings, run `make check`.
 

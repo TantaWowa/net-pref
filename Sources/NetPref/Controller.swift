@@ -19,7 +19,7 @@ private struct Comparison {
 final class Controller: NSObject, NSApplicationDelegate, SPUStandardUserDriverDelegate {
     private var item: NSStatusItem!
     private let worker = DispatchQueue(label: "NetPref.downloads", qos: .utility)
-    private let writer = PreferenceWriter()
+    private let writer = SwitchClient()
     private var updater: SPUStandardUpdaterController!
     private var offeredVersion: String?
     private var automatic = defaults.object(forKey: "automatic") as? Bool ?? true
@@ -112,25 +112,31 @@ final class Controller: NSObject, NSApplicationDelegate, SPUStandardUserDriverDe
             timestamp = Date()
             message = current.pair.preferred.rawValue + " preferred"
             guard automatic else { return }
+            guard writer.service.status == .enabled else {
+                message = "Set up the switching helper to enable automatic switching."
+                policy = Policy()
+                schedule(after: 120)
+                return
+            }
             let decision = policy.update(preferred: current.pair.preferred, ethernet: current.wired.rate,
                                          wifi: current.wireless?.rate, floor: settings.minimum)
             if let decision {
-                do {
-                    try writer.prefer(decision, observed: current.pair)
-                    guard try NetworkServices.inventory().pair(wiredID: wiredID).preferred == decision else {
-                        throw NetworkError("Service order changed again. Check Network settings.")
+                busy = true
+                let version = generation
+                writer.prefer(decision, observed: current.pair) { error in
+                    self.busy = false
+                    if version == self.generation {
+                        self.message = error?.localizedDescription ?? ("Switched preference to " + decision.rawValue)
+                        self.schedule(after: error?.retryable == true ? 15 : 120)
                     }
-                    message = "Switched preference to " + decision.rawValue
-                } catch let error as NetworkError where error.retryable {
-                    message = error.localizedDescription
-                    schedule(after: 8)
-                    return
-                } catch {
-                    // Do not repeat an authorization prompt without user action.
-                    automatic = false
-                    defaults.set(false, forKey: "automatic")
-                    message = "Switching paused: " + error.localizedDescription
+                    if self.queuedCheck {
+                        self.queuedCheck = false
+                        self.check(both: true)
+                    } else {
+                        self.rebuildMenu()
+                    }
                 }
+                return
             } else if let pending = policy.pending {
                 message = "Confirming " + pending.rawValue + " in 8 seconds"
             } else if current.wired.rate == 0 && current.wireless?.rate == 0 {
@@ -160,7 +166,11 @@ final class Controller: NSObject, NSApplicationDelegate, SPUStandardUserDriverDe
                                   wifi: result?.wireless, checked: timestamp)
         menu.addItem(header)
         menu.addItem(.separator())
-        row(menu, "Automatic Switching", #selector(toggle)).state = automatic ? .on : .off
+        if writer.service.status != .enabled {
+            let action = writer.service.status == .requiresApproval ? "Approve Switching Helper…" : "Set Up Switching Helper…"
+            _ = row(menu, action, #selector(setupHelper))
+        }
+        row(menu, "Automatic Switching", #selector(toggle)).state = automatic ? (writer.service.status == .enabled ? .on : .mixed) : .off
         let check = row(menu, busy ? "Testing connections…" : "Check Both Now", #selector(manualCheck))
         check.isEnabled = !busy
         let minimum = loadSettings().minimum.formatted(.number.precision(.fractionLength(0...2)))
@@ -186,6 +196,18 @@ final class Controller: NSObject, NSApplicationDelegate, SPUStandardUserDriverDe
         _ = row(menu, "Quit NetPref", #selector(quitApp))
         item.menu = menu
         item.button?.toolTip = message
+    }
+
+    @objc private func setupHelper() {
+        do {
+            try writer.setUp()
+            message = writer.service.status == .enabled ? "Switching helper ready" : "Allow NetPref in Login Items & Extensions."
+            reset()
+            check(both: true)
+        } catch {
+            message = error.localizedDescription
+            rebuildMenu()
+        }
     }
 
     @objc private func manualCheck() { check(both: true) }

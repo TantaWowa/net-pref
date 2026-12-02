@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import SystemConfiguration
 
 public struct Service: Equatable {
@@ -98,20 +97,14 @@ public enum NetworkServices {
     }
 }
 
-// The app keeps its authorization reference for the session. macOS owns any
-// administrator prompt. Network preferences are locked only during a change.
+// Only the approved launch daemon writes. A plain preferences session fails
+// without sufficient privileges and cannot open an authorization dialog.
 public final class PreferenceWriter {
-    private var authorization: AuthorizationRef?
     public init() {}
-    deinit { if let authorization { AuthorizationFree(authorization, []) } }
 
     public func prefer(_ link: Link, observed pair: Pair) throws {
-        if authorization == nil {
-            guard AuthorizationCreate(nil, nil, [], &authorization) == errAuthorizationSuccess else {
-                throw NetworkError("Could not request permission to change network settings")
-            }
-        }
-        guard let prefs = SCPreferencesCreateWithAuthorization(nil, "NetPref" as CFString, nil, authorization)
+        guard geteuid() == 0 else { throw NetworkError("Automatic switching needs the approved helper.") }
+        guard let prefs = SCPreferencesCreate(nil, "NetPref" as CFString, nil)
         else { throw NetworkError.system("Open network settings") }
         guard SCPreferencesLock(prefs, false) else { throw NetworkError.system("Lock network settings") }
         defer { SCPreferencesUnlock(prefs) }
@@ -122,6 +115,10 @@ public final class PreferenceWriter {
             if SCNetworkSetSetServiceOrder(set, pair.order as CFArray),
                SCPreferencesCommitChanges(prefs), SCPreferencesApplyChanges(prefs) { throw failure }
             throw NetworkError("macOS saved the service order but could not apply or restore it. Check Network settings.")
+        }
+        let observed = try NetworkServices.inventory().pair(wiredID: pair.ethernet.id)
+        guard observed.location == pair.location, observed.wifi.id == pair.wifi.id, observed.preferred == link else {
+            throw NetworkError("Service order changed after applying the switch", retryable: true)
         }
     }
 

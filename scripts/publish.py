@@ -58,11 +58,20 @@ def sign_app(app, identity):
     require(identity.startswith("Developer ID Application:"), "Choose a Developer ID Application identity.")
     fw = app / "Contents/Frameworks/Sparkle.framework"
     helpers = fw / "Versions/B"
+    switch_helper = app / "Contents/MacOS/NetPrefSwitchHelper"
+    require(set(output("lipo", "-archs", switch_helper).split()) == {"arm64", "x86_64"}, "Expected a universal switching helper.")
+    run("codesign", "--force", "--sign", identity, "--timestamp", "--options", "runtime",
+        "--identifier", "org.netpref.NetPref.SwitchHelper", switch_helper)
     for item in [helpers / "XPCServices/Installer.xpc", helpers / "XPCServices/Downloader.xpc",
                  helpers / "Autoupdate", helpers / "Updater.app", fw, app]:
         extra = ["--preserve-metadata=entitlements"] if item.name == "Downloader.xpc" else []
         run("codesign", "--force", "--sign", identity, "--timestamp", "--options", "runtime", *extra, item)
     run("codesign", "--verify", "--deep", "--strict", app)
+    for item, identifier in [(app, "org.netpref.NetPref"), (switch_helper, "org.netpref.NetPref.SwitchHelper")]:
+        requirement = (f'anchor apple generic and identifier "{identifier}" and certificate leaf[subject.OU] = "3638PPS227" '
+                       'and certificate leaf[field.1.2.840.113635.100.6.1.13] exists '
+                       'and !(entitlement["com.apple.security.get-task-allow"] exists)')
+        run("codesign", "--verify", "-R=" + requirement, item)
 
 
 def notarize(app, directory):

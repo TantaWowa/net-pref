@@ -11,6 +11,7 @@ let package = Package(
         .executableTarget(name: "NetPref", dependencies: [
             "NetPrefCore", .product(name: "Sparkle", package: "Sparkle")
         ], linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
+        .executableTarget(name: "NetPrefSwitchHelper", dependencies: ["NetPrefCore"]),
         .testTarget(name: "NetPrefCoreTests", dependencies: ["NetPrefCore"]),
     ]
 )
