@@ -17,8 +17,24 @@ final class SwitchClient {
               SecCodeCheckValidity(code, [], requirement) == errSecSuccess else {
             throw NetworkError("Install the signed NetPref release to set up automatic switching.")
         }
-        if service.status != .enabled && service.status != .requiresApproval { try service.register() }
-        if openSettings && service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        if service.status != .enabled && service.status != .requiresApproval {
+            do {
+                try service.register()
+            } catch {
+                // macOS can register the daemon and return EPERM because
+                // launchd must wait for the administrator's approval.
+                let status = service.status
+                guard status == .requiresApproval || status == .enabled else { throw error }
+            }
+        }
+        switch service.status {
+        case .enabled:
+            return
+        case .requiresApproval:
+            if openSettings { SMAppService.openSystemSettingsLoginItems() }
+        default:
+            throw NetworkError("macOS could not register the switching helper. Place NetPref in Applications and try again.")
+        }
     }
 
     func prefer(_ link: Link, observed pair: Pair, completion: @escaping (NetworkError?) -> Void) {
